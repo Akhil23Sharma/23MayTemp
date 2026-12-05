@@ -1,0 +1,230 @@
+import React from 'react';
+import { useState } from 'react'
+
+let config = {
+  fields: [
+    {
+      name: "Project",
+      label: "Project",
+      type: "select",
+      options: ["web", "mobile"]
+    },
+    {
+      name: "Task Type",
+      label: "Task Type",
+      dependsOn: "Project",
+      type: "select",
+      options: {
+        web: ["bug", "features"],
+        mobile: ["crash", "ui"]
+      }
+    },
+    {
+      name: "Assignee",
+      label: "Assignee",
+      dependsOn: "Task Type",
+      type: "select",
+      options: {
+        bug: ["Ravi", "Neha"],
+        features: ["Amit"],
+        crash: ["Neha"],
+        ui: ["Sam", "Ravi"]
+      }
+    },
+    {
+      name: "Status",
+      label: "Status",
+      type: "select",
+      options: ["todo", "in-progress", "done"]
+    },
+    {
+      name: "Completed Date",
+      label: "Completed Date",
+      type: "text",
+      hidden: true
+    },
+    {
+      name: "Priority",
+      label: "Priority",
+      type: "select",
+      options: ["low", "high"]
+    },
+    {
+      name: "Reason",
+      label: "Reason",
+      type: "text",
+      disabled: true
+    },
+
+  ],
+  rules: [
+    {
+      id: "rule1",
+      condition: { field: "Status", operator: "equals", targetValue: "done" },
+      actions: [{ target: "Completed Date", property: "hidden", value: false }]
+    },
+    {
+      id: "rule2",
+      condition: { field: "Priority", operator: "equals", targetValue: "high" },
+      actions: [{ target: "Reason", property: "disabled", value: false }]
+    },
+
+  ],
+
+}
+
+function buildDepedencyGraph(data) {
+  let graph = {}
+  for (let item of data) {
+    if (item.dependsOn) {
+      if (!graph[item.dependsOn]) {
+        graph[item.dependsOn] = [];
+      }
+      graph[item.dependsOn].push(item.name);
+    }
+
+  }
+  return graph;
+}
+
+//dfs
+function findAffected(field, graph, ans = []) {
+  //graph[field] is an array keep in mind
+
+  for (let child of graph[field] || []) {
+    ans.push(child);
+    findAffected(child, graph, ans)
+  }
+  return ans;
+
+}
+
+//evaluate rule
+
+function evaluateCondition(condition, formData) {
+  if (condition.operator === "equals") {
+    return formData[condition.field] === condition.targetValue;
+  }
+  return false;
+
+}
+
+function applyRules(fields, rules, formData) {
+  //F R F
+  const fieldsCopy = fields.map(f => ({ ...f }));
+  rules.forEach(rule => {
+    if (evaluateCondition(rule.condition, formData)) {
+      rule.actions.forEach(action => {
+        const target = fieldsCopy.find(f => f.name === action.target);
+        target[action.property] = action.value;
+      })
+    }
+  })
+
+  return fieldsCopy;
+
+}
+
+const FormField = ({ item, value, parentValue, onFieldChange }) => {
+
+  if (item.type === "select") {
+
+    let options = item.dependsOn ? item.options[parentValue] || [] : item.options;
+    return (
+      <div>
+        <label>{item.label} </label>
+        <select
+          value={value || ""}
+          onChange={(e) => onFieldChange(item.name, e.target.value)}
+        >
+          <option value="">Select</option>
+
+          {options.map((option) => {
+            return (
+              <option
+                key={option}
+              >
+                {option}
+              </option>
+            )
+
+          })}
+
+
+        </select>
+      </div>
+
+    )
+  }
+
+  if (item.type === "text") {
+    return (
+      <div>
+        <label>{item.label}</label>
+        <input
+          disabled={item.disabled}
+          hidden={item.hidden}
+          value = {value || ""}
+          onChange= {(e) => (onFieldChange(item.name , e.target.value))}
+          >
+
+        </input>
+      </div>
+    )
+  }
+
+}
+
+function App() {
+
+  const [formData, setFormData] = useState({})
+
+
+
+  let graph = buildDepedencyGraph(config.fields);
+
+  const handleChange = (field, value) => {
+
+
+
+    //findAffected and then update form data in one go
+
+    setFormData((oldData) => {
+      let updatedData = { ...oldData };
+      let affectedItems = findAffected(field, graph)
+      for (let item of affectedItems) {
+        updatedData[item] = ""
+      }
+      updatedData[field] = value;
+
+      return updatedData;
+
+    })
+
+
+
+
+  }
+
+  const finalFields = applyRules(config.fields, config.rules, formData);
+  return (
+
+    <div>
+      <form>
+        {finalFields.map((item) => {
+          return (
+            !item.hidden && <FormField
+              key={item.name}
+              item={item}
+              value={formData[item.name]}
+              parentValue={formData[item.dependsOn]}
+              onFieldChange={handleChange}
+            />
+          )
+        })}
+      </form>
+    </div>
+  )
+}
+
+export default App
